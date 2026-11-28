@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Speech Resumer 1.0</title>
+<style>
+body { font-family: system-ui, -apple-system, Segoe UI, sans-serif; line-height: 1.6; max-width: 780px; margin: 2rem auto; padding: 0 1rem; }
+h1, h2 { margin-top: 1.5rem; }
+code, kbd { background: #f2f2f2; padding: 0.1rem 0.35rem; border-radius: 3px; }
+</style>
+</head>
+<body>
+<h1>Speech Resumer</h1>
+<ul>
+<li>Author: Saif Aldeen</li>
+<li>Version: 1.0</li>
+<li>NVDA compatibility: 2023.3 to 2026.3.1</li>
+<li>Repository: <a href="https://github.com/saifeldeen377/speech-resumer">https://github.com/saifeldeen377/speech-resumer</a></li>
+</ul>
+
+<h2>Overview</h2>
+<p>Speech Resumer passively remembers your reading position whenever long spoken texts are interrupted in NVDA, without modifying the speech sequence or affecting synthesizer pronunciation. You can jump back and continue right from where speech stopped, and move forward or backward across interrupted texts.</p>
+
+<h2>Key Features</h2>
+<ul>
+<li>Zero impact on synthesizer pronunciation: observes outgoing speech passively without splitting phrases or injecting mid-sentence callbacks.</li>
+<li>Multi-text interruption stack: stores up to 30 interrupted texts (minimum 18 characters and 4 words) while ignoring short UI labels, buttons, and timestamps.</li>
+<li>Smart resume behavior: pressing <kbd>NVDA+Alt+Z</kbd> after pausing with <kbd>Ctrl</kbd> resumes that paused text; pressing <kbd>NVDA+Alt+Z</kbd> while listening or after another text interrupted you saves your spot and jumps directly back to the previous interrupted text.</li>
+<li>Word-boundary rewind: resumes with a 0.85-second safety buffer snapped to the nearest word start so you never miss words cut off in the audio buffer.</li>
+<li>Per-synthesizer speed calibration: automatically measures your actual reading speed per synthesizer, voice, and speech rate, and recalibrates when switching synthesizers.</li>
+</ul>
+
+<h2>Keyboard Shortcuts</h2>
+<p>All shortcuts can be changed in NVDA Input Gestures under the <strong>Speech</strong> category.</p>
+<ul>
+<li><kbd>NVDA+Alt+Z</kbd>: Resume the previous interrupted text (or resume the current text if paused with <kbd>Ctrl</kbd>).</li>
+<li><kbd>NVDA+Alt+X</kbd>: Move forward to the next interrupted text in history.</li>
+</ul>
+
+<h2>Settings</h2>
+<p>Open NVDA Settings and select the <strong>Speech Resumer</strong> category:</p>
+<ul>
+<li><strong>Return to the end of history when a new item is spoken</strong> (checked by default): When enabled, any new substantial spoken text moves the history cursor to the end (the newest item). When unchecked, your current position in older history is preserved until you navigate manually.</li>
+</ul>
+</body>
+</html>

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Speech Resumer 1.0</title>
+<style>
+body { font-family: system-ui, -apple-system, Segoe UI, Tahoma, sans-serif; line-height: 1.7; max-width: 780px; margin: 2rem auto; padding: 0 1rem; }
+h1, h2 { margin-top: 1.5rem; }
+code, kbd { background: #f2f2f2; padding: 0.1rem 0.35rem; border-radius: 3px; direction: ltr; display: inline-block; }
+</style>
+</head>
+<body>
+<h1>Speech Resumer</h1>
+<ul>
+<li>المطور: Saif Aldeen</li>
+<li>الإصدار: 1.0</li>
+<li>التوافق: NVDA 2023.3 حتى 2026.3.1</li>
+<li>المستودع: <a href="https://github.com/saifeldeen377/speech-resumer">https://github.com/saifeldeen377/speech-resumer</a></li>
+</ul>
+
+<h2>نبذة عن الإضافة</h2>
+<p>تحفظ إضافة Speech Resumer موضع القراءة عند مقاطعة النصوص الطويلة في NVDA بشكل صامت دون تعديل تسلسل الكلام أو التأثير على نطق المحركات الصوتية، وتتيح لك العودة للاستئناف من حيث توقفت والتنقل بين النصوص المتقاطعة بسهولة.</p>
+
+<h2>المميزات الرئيسية</h2>
+<ul>
+<li>الحفاظ الكامل على النطق: تراقب الإضافة النطق دون تقطيع الجمل أو إضافة أوامر داخل النص، مما يحافظ على النطق الطبيعي لمحركات الصوت المختلفة.</li>
+<li>سجل ذكي للنصوص: يحفظ آخر 30 نصاً متقاطعاً (18 حرفاً و4 كلمات على الأقل) ويتجاهل عناصر الواجهة القصيرة مثل الأزرار والطوابع الزمنية.</li>
+<li>استئناف ذكي: إذا أوقفت النص بمفتاح <kbd>Ctrl</kbd> ثم ضغطت <kbd>NVDA+Alt+Z</kbd> يُكمل نفس النص من موضع التوقف؛ وإذا قاطعك نص آخر أو ضغطت الاختصار أثناء القراءة يحفظ موضعك الحالي ويعود مباشرة إلى النص السابق.</li>
+<li>تراجع محسوب لبداية الكلمة: يرجع بمقدار 0.85 ثانية إلى أقرب بداية كلمة لتغطية تأخير مخزن الصوت المؤقت دون تضييع كلمات.</li>
+<li>معايرة تلقائية للسرعة: يقيس سرعة القراءة الفعلية لكل محرك وصوت وسرعة بشكل مستقل، ويعيد القياس تلقائياً عند تبديل المحرك.</li>
+</ul>
+
+<h2>الاختصارات</h2>
+<p>يمكن تغيير الاختصارات من نافذة إيماءات الإدخال في NVDA تحت قسم <strong>الكلام (Speech)</strong>:</p>
+<ul>
+<li><kbd>NVDA+Alt+Z</kbd>: العودة واستئناف النص السابق (أو استئناف النص الحالي إذا تم إيقافه بـ <kbd>Ctrl</kbd>).</li>
+<li><kbd>NVDA+Alt+X</kbd>: التقدم واستئناف النص التالي في السجل.</li>
+</ul>
+
+<h2>الإعدادات</h2>
+<p>افتح إعدادات NVDA ثم اختر فئة <strong>Speech Resumer</strong>:</p>
+<ul>
+<li><strong>Return to the end of history when a new item is spoken</strong> (محدد افتراضياً): عند تحديده ينتقل مؤشر السجل تلقائياً إلى أحدث نص عند نطق عنصر جديد، وعند إلغاء تحديده يثبت المؤشر عند موضعك القديم في السجل.</li>
+</ul>
+</body>
+</html>
