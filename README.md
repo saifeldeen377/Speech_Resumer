@@ -4,7 +4,7 @@ An NVDA add-on that saves your reading position whenever spoken texts are interr
 
 - **Author:** Saif Aldeen
 - **Version:** 1.0
-- **NVDA Compatibility:** 2023.3 to 2026.3.1
+- **NVDA Compatibility:** 2023.3 or later (last tested on 2026.3.1)
 - **Package:** `Speech_Resumer-1.0.nvda-addon`
 
 ## Features
