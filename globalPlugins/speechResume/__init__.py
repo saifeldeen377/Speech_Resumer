@@ -18,7 +18,7 @@ from logHandler import log
 from scriptHandler import script
 from speech.commands import CallbackCommand, IndexCommand, LangChangeCommand
 
-CONFIG_SECTION = "speechResumer"
+CONFIG_SECTION = "Speech_Resumer"
 SETTING_RETURN_TO_END = "returnToEndOnNewItem"
 
 _ACTIVE_MANAGER = None
@@ -361,7 +361,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 
 
 class SpeechResumerSettingsPanel(SettingsPanel):
-    title = _("Speech Resumer")
+    title = _("Speech_Resumer")
 
     def makeSettings(self, settingsSizer):
         helper = gui.guiHelper.BoxSizerHelper(self, sizer=settingsSizer)

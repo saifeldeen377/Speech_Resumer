@@ -1,10 +1,11 @@
-# Speech Resumer
+# Speech_Resumer
 
 An NVDA add-on that saves your reading position whenever spoken texts are interrupted, without modifying NVDA's speech sequence or synthesizer pronunciation, and lets you resume and navigate interrupted speech streams.
 
 - **Author:** Saif Aldeen
 - **Version:** 1.0
 - **NVDA Compatibility:** 2023.3 to 2026.3.1
+- **Package:** `Speech_Resumer-1.0.nvda-addon`
 
 ## Features
 
@@ -26,7 +27,7 @@ Reassignable in NVDA **Input Gestures** under the **Speech** category:
 
 ## Settings
 
-In NVDA **Settings -> Speech Resumer**:
+In NVDA **Settings -> Speech_Resumer**:
 
 - **Return to the end of history when a new item is spoken** (enabled by default): Moves the history cursor to the newest item whenever new substantial speech is queued; uncheck to keep browsing from your current cursor position.
 
