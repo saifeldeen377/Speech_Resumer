@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Speech_Resumer 1.0</title>
+<title>Speech_Resumer 1.1.0</title>
 <style>
 body { font-family: system-ui, -apple-system, Segoe UI, sans-serif; line-height: 1.6; max-width: 780px; margin: 2rem auto; padding: 0 1rem; }
 h1, h2 { margin-top: 1.5rem; }
@@ -14,9 +14,9 @@ code, kbd { background: #f2f2f2; padding: 0.1rem 0.35rem; border-radius: 3px; }
 <h1>Speech_Resumer</h1>
 <ul>
 <li>Author: Saif Aldeen</li>
-<li>Version: 1.0</li>
+<li>Version: 1.1.0</li>
 <li>NVDA compatibility: 2023.3 or later (last tested on 2026.3.1)</li>
-<li>License: GNU General Public License v3.0 or later (GPL-3.0-or-later)</li>
+<li>License: GNU General Public License v2.0 or later (GPL-2.0-or-later)</li>
 <li>Repository: <a href="https://github.com/saifeldeen377/Speech_Resumer">https://github.com/saifeldeen377/Speech_Resumer</a></li>
 </ul>
 
@@ -25,11 +25,11 @@ code, kbd { background: #f2f2f2; padding: 0.1rem 0.35rem; border-radius: 3px; }
 
 <h2>Key Features</h2>
 <ul>
-<li>Zero impact on synthesizer pronunciation: observes outgoing speech passively without splitting phrases or injecting mid-sentence callbacks.</li>
+<li>Zero impact on synthesizer pronunciation: observes outgoing speech and native index markers passively without splitting phrases or injecting mid-sentence callbacks.</li>
 <li>Multi-text interruption stack: stores up to 30 interrupted texts (minimum 18 characters and 4 words) while ignoring short UI labels, buttons, and timestamps.</li>
 <li>Smart resume behavior: pressing <kbd>NVDA+Alt+Z</kbd> after pausing with <kbd>Ctrl</kbd> resumes that paused text; pressing <kbd>NVDA+Alt+Z</kbd> while listening or after another text interrupted you saves your spot and jumps directly back to the previous interrupted text.</li>
-<li>Word-boundary rewind: resumes with a 0.85-second safety buffer snapped to the nearest word start so you never miss words cut off in the audio buffer.</li>
-<li>Per-synthesizer speed calibration: automatically measures your actual reading speed per synthesizer, voice, and speech rate, and recalibrates when switching synthesizers.</li>
+<li>Word-boundary rewind: resumes with a 0.90-second safety buffer snapped to the nearest word start, accounting for expanded emojis/symbols and ignoring diacritics so you never miss words cut off in the audio buffer.</li>
+<li>Persistent per-synthesizer calibration: automatically measures and saves both speaking speed and punctuation pause duration independently per synthesizer, voice, and speech rate across restarts.</li>
 </ul>
 
 <h2>Keyboard Shortcuts</h2>

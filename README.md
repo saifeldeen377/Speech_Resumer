@@ -3,20 +3,20 @@
 An NVDA add-on that saves your reading position whenever spoken texts are interrupted, without modifying NVDA's speech sequence or synthesizer pronunciation, and lets you resume and navigate interrupted speech streams.
 
 - **Author:** Saif Aldeen
-- **Version:** 1.0
+- **Version:** 1.1.0
 - **NVDA Compatibility:** 2023.3 or later (last tested on 2026.3.1)
-- **Package:** `Speech_Resumer-1.0.nvda-addon`
+- **Package:** `Speech_Resumer-1.1.0.nvda-addon`
 
 ## Features
 
-- **Pronunciation-safe tracking:** Passively observes speech timing and synthesizer events without splitting strings or injecting mid-utterance callbacks.
+- **Pronunciation-safe tracking:** Passively observes speech timing, native `IndexCommand` markers (`synthIndexReached`), and completion events without modifying the speech sequence or injecting callbacks.
 - **Interrupted speech stack:** Tracks up to 30 interrupted texts (at least 18 characters and 4 words), filtering out short UI noise like buttons and timestamps.
 - **Context-aware resume:**
   - Press `Ctrl` to stop reading, then press `NVDA+Alt+Z` to resume that same text from where you stopped.
   - Interrupted by another text or pressing `NVDA+Alt+Z` during reading saves your current progress and jumps straight back to the previous interrupted text.
   - Press `NVDA+Alt+X` to step forward again.
-- **Word-boundary buffer:** Resumes 0.85 seconds before the estimated stop offset, snapped backward to the nearest word start.
-- **Per-synthesizer calibration:** Measures actual speaking speed independently per synthesizer, voice, and speech rate, and recalibrates automatically when switching synthesizers.
+- **Word-boundary buffer & text-aware pacing:** Resumes 0.90 seconds before the conservatively estimated stop offset (snapped backward to the nearest word start), accounting for expanded symbols/emojis and ignoring combining diacritics (tashkeel).
+- **Persistent per-synthesizer calibration:** Measures and saves both speaking speed and punctuation pause duration independently per synthesizer, voice, and speech rate across restarts.
 
 ## Default Shortcuts
 
@@ -39,4 +39,4 @@ python -m unittest discover -s tests -v
 
 ## License
 
-GNU General Public License v3.0 or later (`GPL-3.0-or-later`) — see [LICENSE](LICENSE).
+GNU General Public License v2.0 or later (`GPL-2.0-or-later`) — see [LICENSE](LICENSE).

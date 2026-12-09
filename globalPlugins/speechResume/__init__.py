@@ -1,6 +1,7 @@
 # NVDA Add-on: Speech Resumer
 # Passively saves interruption offsets of spoken texts without touching NVDA pronunciation.
 
+import json
 import wx
 
 import addonHandler
@@ -20,6 +21,7 @@ from speech.commands import CallbackCommand, IndexCommand, LangChangeCommand
 
 CONFIG_SECTION = "Speech_Resumer"
 SETTING_RETURN_TO_END = "returnToEndOnNewItem"
+SETTING_CALIBRATIONS = "calibratedCpsMap"
 
 _ACTIVE_MANAGER = None
 
@@ -61,16 +63,20 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
         super().__init__(*args, **kwargs)
         config.conf.spec[CONFIG_SECTION] = {
             SETTING_RETURN_TO_END: "boolean(default=True)",
+            SETTING_CALIBRATIONS: "string(default='')",
         }
         ignored = tuple(
             cmd for cmd in (CallbackCommand, IndexCommand, FocusLossCancellableSpeechCommand)
             if isinstance(cmd, type)
         )
         return_to_end = bool(config.conf[CONFIG_SECTION][SETTING_RETURN_TO_END])
+        saved_calibrations = self._load_calibrations()
         self._manager = SpeechResumerManager(
             ignored_command_types=ignored,
             lang_command_type=LangChangeCommand,
+            index_command_type=IndexCommand,
             return_to_end_on_new_item=return_to_end,
+            initial_calibrations=saved_calibrations,
         )
         _ACTIVE_MANAGER = self._manager
         if SpeechResumerSettingsPanel not in NVDASettingsDialog.categoryClasses:
@@ -86,6 +92,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
         self._using_filter_ext = False
         self._using_cancel_ext = False
         self._using_pause_ext = False
+        self._using_index_ext = False
         self._using_done_ext = False
         self._using_synth_changed_ext = False
         self._using_gesture_decider = False
@@ -117,6 +124,11 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
         if extensions is not None and hasattr(extensions, "post_speechPaused"):
             extensions.post_speechPaused.register(self._onPostSpeechPaused)
             self._using_pause_ext = True
+
+        index_ext = getattr(synthDriverHandler, "synthIndexReached", None)
+        if index_ext is not None and hasattr(index_ext, "register"):
+            index_ext.register(self._onSynthIndexReached)
+            self._using_index_ext = True
 
         done_ext = getattr(synthDriverHandler, "synthDoneSpeaking", None)
         if done_ext is not None and hasattr(done_ext, "register"):
@@ -167,6 +179,14 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
             except Exception:
                 log.debugWarning("speechResumer: failed to unregister post_speechPaused", exc_info=True)
 
+        if self._using_index_ext:
+            index_ext = getattr(synthDriverHandler, "synthIndexReached", None)
+            if index_ext is not None and hasattr(index_ext, "unregister"):
+                try:
+                    index_ext.unregister(self._onSynthIndexReached)
+                except Exception:
+                    log.debugWarning("speechResumer: failed to unregister synthIndexReached", exc_info=True)
+
         if self._using_done_ext:
             done_ext = getattr(synthDriverHandler, "synthDoneSpeaking", None)
             if done_ext is not None and hasattr(done_ext, "unregister"):
@@ -190,6 +210,8 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
                     gesture_decider.unregister(self._onDecideExecuteGesture)
                 except Exception:
                     log.debugWarning("speechResumer: failed to unregister decide_executeGesture", exc_info=True)
+
+        self._save_calibrations()
 
         global _ACTIVE_MANAGER
         if _ACTIVE_MANAGER is self._manager:
@@ -239,6 +261,25 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
             log.debugWarning("speechResumer: error inspecting gesture", exc_info=True)
         return True
 
+    def _load_calibrations(self):
+        try:
+            raw = config.conf[CONFIG_SECTION][SETTING_CALIBRATIONS]
+            if not raw:
+                return {}
+            data = json.loads(raw)
+            return data if isinstance(data, dict) else {}
+        except Exception:
+            log.debugWarning("speechResumer: failed to load saved calibrations", exc_info=True)
+            return {}
+
+    def _save_calibrations(self):
+        try:
+            data = self._manager.export_calibrations()
+            if data:
+                config.conf[CONFIG_SECTION][SETTING_CALIBRATIONS] = json.dumps(data, ensure_ascii=True)
+        except Exception:
+            log.debugWarning("speechResumer: failed to save calibrations", exc_info=True)
+
     def _current_synth_key(self):
         try:
             synth = synthDriverHandler.getSynth()
@@ -247,9 +288,18 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
             name = getattr(synth, "name", "") or "unknown"
             speech_sec = config.conf["speech"] if "speech" in config.conf else None
             synth_sec = speech_sec[name] if (speech_sec is not None and name in speech_sec) else None
-            voice = synth_sec["voice"] if (synth_sec is not None and "voice" in synth_sec) else ""
-            rate = synth_sec["rate"] if (synth_sec is not None and "rate" in synth_sec) else ""
-            rate_boost = synth_sec["rateBoost"] if (synth_sec is not None and "rateBoost" in synth_sec) else False
+
+            live_voice = getattr(synth, "voice", None)
+            live_rate = getattr(synth, "rate", None)
+            live_boost = getattr(synth, "rateBoost", None)
+
+            cfg_voice = synth_sec["voice"] if (synth_sec is not None and "voice" in synth_sec) else ""
+            cfg_rate = synth_sec["rate"] if (synth_sec is not None and "rate" in synth_sec) else ""
+            cfg_boost = synth_sec["rateBoost"] if (synth_sec is not None and "rateBoost" in synth_sec) else False
+
+            voice = cfg_voice if live_voice is None else live_voice
+            rate = cfg_rate if live_rate is None else live_rate
+            rate_boost = cfg_boost if live_boost is None else live_boost
             return f"{name}|{voice}|{rate}|{int(bool(rate_boost))}"
         except Exception:
             return "default"
@@ -316,9 +366,18 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
         except Exception:
             log.error("speechResumer: error handling speech pause", exc_info=True)
 
+    def _onSynthIndexReached(self, synth=None, index=None, **kwargs):
+        if index is None:
+            return
+        try:
+            self._manager.on_synth_index_reached(index)
+        except Exception:
+            log.debugWarning("speechResumer: error handling synthIndexReached", exc_info=True)
+
     def _onSynthDoneSpeaking(self, *args, **kwargs):
         try:
-            self._manager.on_synth_done_speaking()
+            if self._manager.on_synth_done_speaking():
+                self._save_calibrations()
         except Exception:
             log.error("speechResumer: error handling synthDoneSpeaking", exc_info=True)
 

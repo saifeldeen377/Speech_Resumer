@@ -9,7 +9,7 @@ sys.path.insert(
     ),
 )
 
-from resumeCore import SpeechResumerManager, snap_offset_to_word_start
+from resumeCore import SpeechEntry, SpeechResumerManager, snap_offset_to_word_start
 
 
 class FakeClock:
@@ -36,13 +36,20 @@ class FakeForeignCallback:
         self.label = label
 
 
+class FakeIndexCmd:
+    def __init__(self, index):
+        self.index = index
+
+
 class TestSpeechResumerCore(unittest.TestCase):
-    def _make_manager(self, clock=None):
+    def _make_manager(self, clock=None, initial_calibrations=None):
         clk = clock or FakeClock()
         return SpeechResumerManager(
-            ignored_command_types=(FakeForeignCallback,),
+            ignored_command_types=(FakeForeignCallback, FakeIndexCmd),
             lang_command_type=FakeLangCmd,
+            index_command_type=FakeIndexCmd,
             clock=clk,
+            initial_calibrations=initial_calibrations,
         )
 
     def _speak_via_nvda_hooks(self, mgr, seq, paused_before_speak=False, is_interrupting=False):
@@ -520,6 +527,165 @@ class TestSpeechResumerCore(unittest.TestCase):
         txt = "hello world testing"
         self.assertEqual(snap_offset_to_word_start(txt, 8), 6)
         self.assertEqual(snap_offset_to_word_start(txt, 0), 0)
+
+    def test_native_index_commands_anchor_progress_and_start_before_mark(self):
+        clock = FakeClock()
+        mgr = self._make_manager(clock)
+        part1 = "الجملة الأولى الطويلة التي سيقرؤها المستخدم أولاً ثم ينتقل بعدها إلى ما يليها. "
+        part2 = "الجملة الثانية المتوسطة في المنتصف قبل العلامة الثانية تماماً. "
+        part3 = "الجملة الثالثة الأخيرة التي يجب ألا يتجاوزها التقدير قبل وصول علامتها."
+        seq = [part1, FakeIndexCmd(101), part2, FakeIndexCmd(102), part3]
+        snapshot = list(seq)
+
+        self._speak_via_nvda_hooks(mgr, seq)
+        self.assertEqual(seq, snapshot)
+
+        # Even if clock runs long before index 102 is reached, offset cannot overshoot past index 102!
+        mgr.on_synth_index_reached(101)
+        clock.advance(8.0)
+        mgr.on_speech_canceled()
+        res1 = mgr.prepare_resume_previous()
+        self.assertIsNotNone(res1)
+        entry1, resumed_seq1 = res1
+        self.assertLessEqual(entry1.char_offset, len(part1) + len(part2))
+        self.assertFalse(any(isinstance(x, FakeIndexCmd) for x in resumed_seq1))
+
+        # Resume from start on a fresh utterance, hit index 102, and stop right away (0.2s):
+        # must rewind slightly BEFORE index 102 (protecting against buffer lead), not skip part3!
+        mgr2 = self._make_manager(clock)
+        self._speak_via_nvda_hooks(mgr2, seq)
+        clock.advance(2.0)
+        mgr2.on_synth_index_reached(102)
+        clock.advance(0.2)
+        mgr2.on_speech_canceled()
+        res2 = mgr2.prepare_resume_previous()
+        self.assertIsNotNone(res2)
+        idx102_offset = len(part1) + len(part2)
+        self.assertLess(res2[0].char_offset, idx102_offset)
+        self.assertGreater(res2[0].char_offset, len(part1) // 2)
+
+    def test_tashkeel_diacritics_do_not_inflate_calibrated_cps(self):
+        clock = FakeClock()
+        mgr = self._make_manager(clock)
+        # Heavily vocalized Arabic (~2x raw Unicode length due to harakat)
+        vocalized = "اَلْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ وَالصَّلَاةُ وَالسَّلَامُ عَلَى أَشْرَفِ الْمُرْسَلِينَ."
+        self._speak_via_nvda_hooks(mgr, [vocalized])
+        clock.advance(3.5)
+        mgr.on_synth_done_speaking()
+        # Spoken letters + spaces is ~53, so CPS should stay realistic (< 20), NOT spiked to ~28!
+        self.assertLess(mgr.calibrated_cps, 20.0)
+
+    def test_symbol_and_emoji_expansion_prevents_skipping_following_text(self):
+        clock = FakeClock()
+        mgr = self._make_manager(clock)
+        pre = ["😊🔥👍 هذه الجملة المهمة جداً تأتي بعد الرموز مباشرة ولا يجب أن يقفز القارئ فوقها أبداً."]
+        queued = [
+            "وجه مبتسم بعينين ضاحكتين نار مشتعلة علامة إعجاب هذه الجملة المهمة جداً تأتي بعد الرموز مباشرة ولا يجب أن يقفز القارئ فوقها أبداً."
+        ]
+        mgr.observe_pre_speech(pre)
+        mgr.observe_speech_queued(queued, synth_key="vocalizer|Tarik|50|0")
+        clock.advance(2.5)
+        mgr.on_speech_canceled()
+
+        res = mgr.prepare_resume_previous()
+        self.assertIsNotNone(res)
+        # Should rewind well before the middle of the Arabic sentence since the expanded emojis took time.
+        self.assertLess(res[0].char_offset, 25)
+
+    def test_calibrations_persist_across_synth_switches_and_restarts_and_slower_rate(self):
+        clock = FakeClock()
+        mgr = self._make_manager(clock)
+        sample = "هذا نص طويل لاختبار حفظ المعايرة التلقائية لسرعة كل محرك وصوت بدقة عالية جداً."
+
+        # Fast Vocalizer (~35 cps)
+        mgr.observe_pre_speech([sample])
+        mgr.observe_speech_queued([sample], synth_key="vocalizer|Tarik|60|0")
+        clock.advance(2.1)
+        mgr.on_synth_done_speaking()
+        voc_cps = mgr.calibrated_cps
+        self.assertGreater(voc_cps, 30.0)
+
+        # Switch to slow Fasih (~13 cps)
+        mgr.on_synth_changed("fasih|khaled|50|0")
+        mgr.observe_pre_speech([sample])
+        mgr.observe_speech_queued([sample], synth_key="fasih|khaled|50|0")
+        clock.advance(5.5)
+        mgr.on_synth_done_speaking()
+        fasih_cps = mgr.calibrated_cps
+        self.assertLess(fasih_cps, 15.0)
+
+        # Switch back to Vocalizer -> preserves calibrated speed instead of resetting!
+        mgr.on_synth_changed("vocalizer|Tarik|60|0")
+        self.assertAlmostEqual(mgr.calibrated_cps, voc_cps, places=2)
+
+        # Lowering rate on Fasih (50 -> 30) conservatively caps initial guess below 18.0
+        mgr.on_synth_changed("fasih|khaled|30|0")
+        self.assertLessEqual(mgr.calibrated_cps, fasih_cps)
+
+        # Export and restore into a brand new manager (simulating NVDA restart)
+        saved = mgr.export_calibrations()
+        mgr_restarted = self._make_manager(clock, initial_calibrations=saved)
+        mgr_restarted.on_synth_changed("fasih|khaled|50|0")
+        self.assertAlmostEqual(mgr_restarted.calibrated_cps, fasih_cps, places=2)
+        mgr_restarted.on_synth_changed("vocalizer|Tarik|60|0")
+        self.assertAlmostEqual(mgr_restarted.calibrated_cps, voc_cps, places=2)
+
+    def test_newlines_do_not_add_extra_pause_cost_unlike_punctuation(self):
+        with_newlines = "السطر الأول\r\nالسطر الثاني\nالسطر الثالث"
+        with_spaces = "السطر الأول السطر الثاني السطر الثالث"
+        with_period = "السطر الأول. السطر الثاني. السطر الثالث"
+
+        e_nl = SpeechEntry(plain_text=with_newlines, items=[with_newlines], total_chars=len(with_newlines))
+        e_sp = SpeechEntry(plain_text=with_spaces, items=[with_spaces], total_chars=len(with_spaces))
+        e_pt = SpeechEntry(plain_text=with_period, items=[with_period], total_chars=len(with_period))
+
+        self.assertEqual(e_nl.total_cost, e_sp.total_cost)
+        self.assertEqual(e_nl.total_pauses, 0.0)
+        self.assertGreater(e_pt.total_pauses, e_nl.total_pauses)
+
+    def test_per_synth_pause_duration_calibrates_automatically(self):
+        clock = FakeClock()
+        mgr = self._make_manager(clock)
+
+        plain_sentence = "هذا نص طويل لاختبار سرعة النطق الخالصة بدون علامات ترقيم داخلية أبداً."
+        punct_sentence = "جملة أولى طويلة نوعاً ما. جملة ثانية طويلة أيضاً! جملة ثالثة. جملة رابعة. جملة خامسة."
+
+        # Synth A: 20 cps, long ~0.35s punctuation pauses
+        mgr.observe_pre_speech([plain_sentence])
+        mgr.observe_speech_queued([plain_sentence], synth_key="fasih|khaled|50|0")
+        clock.advance(len(plain_sentence) / 20.0)
+        mgr.on_synth_done_speaking()
+
+        mgr.observe_pre_speech([punct_sentence])
+        mgr.observe_speech_queued([punct_sentence], synth_key="fasih|khaled|50|0")
+        e_punct = mgr.history[-1]
+        clock.advance((e_punct.total_cost / 20.0) + (e_punct.total_pauses * 0.35))
+        mgr.on_synth_done_speaking()
+        fasih_pause = mgr.calibrated_pause_seconds
+        self.assertGreater(fasih_pause, 0.25)
+
+        # Synth B: 40 cps, tiny ~0.04s punctuation pauses
+        mgr.on_synth_changed("espeak|ar|70|0")
+        mgr.observe_pre_speech([plain_sentence])
+        mgr.observe_speech_queued([plain_sentence], synth_key="espeak|ar|70|0")
+        clock.advance(len(plain_sentence) / 40.0)
+        mgr.on_synth_done_speaking()
+
+        mgr.observe_pre_speech([punct_sentence])
+        mgr.observe_speech_queued([punct_sentence], synth_key="espeak|ar|70|0")
+        e_punct2 = mgr.history[-1]
+        clock.advance((e_punct2.total_cost / 40.0) + (e_punct2.total_pauses * 0.04))
+        mgr.on_synth_done_speaking()
+        espeak_pause = mgr.calibrated_pause_seconds
+        self.assertLess(espeak_pause, 0.08)
+
+        # Persistence restores both CPS and learned pause durations per synth
+        saved = mgr.export_calibrations()
+        mgr2 = self._make_manager(clock, initial_calibrations=saved)
+        mgr2.on_synth_changed("fasih|khaled|50|0")
+        self.assertAlmostEqual(mgr2.calibrated_pause_seconds, fasih_pause, places=3)
+        mgr2.on_synth_changed("espeak|ar|70|0")
+        self.assertAlmostEqual(mgr2.calibrated_pause_seconds, espeak_pause, places=3)
 
 
 if __name__ == "__main__":
