@@ -3,9 +3,9 @@
 An NVDA add-on that saves your reading position whenever spoken texts are interrupted, without modifying NVDA's speech sequence or synthesizer pronunciation, and lets you resume and navigate interrupted speech streams.
 
 - **Author:** Saif Aldeen
-- **Version:** 1.1.0
+- **Version:** 1.1.1
 - **NVDA Compatibility:** 2023.3 or later (last tested on 2026.3.1)
-- **Package:** `Speech_Resumer-1.1.0.nvda-addon`
+- **Package:** `Speech_Resumer-1.1.1.nvda-addon`
 
 ## Features
 
@@ -14,6 +14,7 @@ An NVDA add-on that saves your reading position whenever spoken texts are interr
 - **Context-aware resume:**
   - Press `Ctrl` to stop reading, then press `NVDA+Alt+Z` to resume that same text from where you stopped.
   - Interrupted by another text or pressing `NVDA+Alt+Z` during reading saves your current progress and jumps straight back to the previous interrupted text.
+  - If a short text (too short for history, e.g. a button label or timestamp) interrupts reading, it is treated exactly like an explicit `Ctrl` pause: `NVDA+Alt+Z` continues the interrupted text from where it stopped instead of stepping back.
   - Press `NVDA+Alt+X` to step forward again.
 - **Word-boundary buffer & text-aware pacing:** Resumes 0.90 seconds before the conservatively estimated stop offset (snapped backward to the nearest word start), accounting for expanded symbols/emojis and ignoring combining diacritics (tashkeel).
 - **Persistent per-synthesizer calibration:** Measures and saves both speaking speed and punctuation pause duration independently per synthesizer, voice, and speech rate across restarts.

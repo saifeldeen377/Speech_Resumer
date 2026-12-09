@@ -28,6 +28,8 @@ STARTUP_LATENCY_SECONDS = 0.20
 PACE_SAFETY_FACTOR = 0.90
 MIN_EFFECTIVE_SPEECH_SECONDS = 0.35
 MAX_STORED_CALIBRATIONS = 50
+# Delay allowed between a speech cancellation and the short utterance that caused it.
+SHORT_TEXT_RESUME_WINDOW_SECONDS = 2.0
 
 _MAJOR_PAUSE_CHARS = frozenset(".!?؟؛…")
 _MINOR_PAUSE_CHARS = frozenset(",،:")
@@ -356,6 +358,8 @@ class SpeechResumerManager:
         self._canceled_by_nav_entry: SpeechEntry | None = None
         self._pending_chord_canceled_entry: SpeechEntry | None = None
         self._pending_chord_canceled_at: float | None = None
+        self._pending_short_resume_entry: SpeechEntry | None = None
+        self._pending_short_resume_at: float | None = None
 
     def _is_substantial(self, plain_text: str) -> bool:
         stripped = plain_text.strip()
@@ -651,6 +655,10 @@ class SpeechResumerManager:
                 self._active_synth_key = synth_key
             pending = self._pending_pre_seq
             self._pending_pre_seq = None
+            short_cancel_entry = self._pending_short_resume_entry
+            short_cancel_at = self._pending_short_resume_at
+            self._pending_short_resume_entry = None
+            self._pending_short_resume_at = None
 
             if self._resuming_entry is not None:
                 entry = self._resuming_entry
@@ -683,12 +691,29 @@ class SpeechResumerManager:
             self._ctrl_modifier_pending_at = None
 
             if not self._is_substantial(plain_text):
-                # Short UI items do not enter history, but if one uses NOW priority to
-                # interrupt active speech without cancelSpeech, save active progress first.
+                # Short UI items do not enter history. When one of them interrupts active
+                # speech, treat it exactly like an explicit Ctrl pause: NVDA+Alt+Z must
+                # resume the interrupted text on the next press instead of stepping back.
                 if is_interrupting:
                     self._clear_pending_chord_locked()
-                    if self._active_entry is not None:
-                        self._commit_active_progress(now, mark_awaiting_resume=True, by_nav=False)
+                if self._active_entry is not None:
+                    # No cancel hook fired first: commit the active entry ourselves.
+                    if is_interrupting:
+                        self._commit_active_progress(
+                            now,
+                            mark_awaiting_resume=True,
+                            by_ctrl=bool(plain_text.strip()),
+                        )
+                elif (
+                    short_cancel_entry is not None
+                    and short_cancel_at is not None
+                    and plain_text.strip()
+                    and not short_cancel_entry.completed
+                    and (now - short_cancel_at) <= SHORT_TEXT_RESUME_WINDOW_SECONDS
+                ):
+                    # Real NVDA cancels speech inside speak() before queueing a NOW-priority
+                    # sequence, so the entry was already committed by on_speech_canceled.
+                    short_cancel_entry.paused_by_ctrl = True
                 return
 
             self._clear_pending_chord_locked()
@@ -801,6 +826,15 @@ class SpeechResumerManager:
                     and self._is_ctrl_modifier_pending(now)
                 )
                 self._ctrl_modifier_pending_at = None
+                if by_nav or by_chord or by_ctrl:
+                    self._pending_short_resume_entry = None
+                    self._pending_short_resume_at = None
+                else:
+                    # The cancel may be the prelude to a short UI utterance (e.g. a button
+                    # label or a timestamp). Remember the entry so observe_speech_queued can
+                    # classify the interruption once the following sequence is known.
+                    self._pending_short_resume_entry = self._active_entry
+                    self._pending_short_resume_at = now
                 self._commit_active_progress(
                     now,
                     mark_awaiting_resume=True,

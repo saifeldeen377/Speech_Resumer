@@ -193,7 +193,7 @@ class TestSpeechResumerCore(unittest.TestCase):
         self.assertIsNotNone(res)
         self.assertEqual(res[0].plain_text, post1)
 
-    def test_trailing_short_timestamp_does_not_trap_previous_on_post2(self):
+    def test_trailing_short_timestamp_resumes_interrupted_post2(self):
         clock = FakeClock()
         mgr = self._make_manager(clock)
         post1 = "منشور أول طويل قاطعه الانتقال إلى المنشور الثاني الذي يتبعه وقت قصير."
@@ -208,9 +208,12 @@ class TestSpeechResumerCore(unittest.TestCase):
         mgr.on_speech_canceled()
         self._speak_via_nvda_hooks(mgr, ["20:14"])
 
+        # The timestamp is not stored, but it interrupted post2 like a Ctrl pause would,
+        # so NVDA+Alt+Z must continue post2 instead of jumping back to post1.
         res = mgr.prepare_resume_previous()
         self.assertIsNotNone(res)
-        self.assertEqual(res[0].plain_text, post1)
+        self.assertEqual(res[0].plain_text, post2)
+        self.assertEqual(mgr.cursor, 1)
 
     def test_pause_time_is_excluded_and_cps_calibrates(self):
         clock = FakeClock()
@@ -467,11 +470,11 @@ class TestSpeechResumerCore(unittest.TestCase):
         self.assertIsNotNone(res_older)
         self.assertEqual(res_older[0].plain_text, post2)
 
-    def test_non_ctrl_ui_cancellation_does_not_trap_resume_previous_on_post2(self):
+    def test_short_ui_text_after_cancel_resumes_interrupted_post2_like_ctrl(self):
         clock = FakeClock()
         mgr = self._make_manager(clock)
-        post1 = "منشور أول طويل سابق في السجل يجب العودة إليه عند الضغط على اختصار الرجوع."
-        post2 = "منشور ثانٍ طويل انقطع بصوت أو عنصر واجهة قصير دون ضغط زر كنترول."
+        post1 = "منشور أول طويل سابق في السجل يجب ألا نذهب إليه قبل استكمال المنشور الثاني."
+        post2 = "منشور ثانٍ طويل انقطع بصوت قصير من واجهة النظام دون ضغط زر كنترول."
 
         self._speak_via_nvda_hooks(mgr, [post1])
         clock.advance(2.0)
@@ -480,18 +483,80 @@ class TestSpeechResumerCore(unittest.TestCase):
         self._speak_via_nvda_hooks(mgr, [post2])
         clock.advance(1.8)
 
-        # Short UI / FocusLoss cancels post2 without Ctrl being pressed
+        # Short UI text ("Menu") is not stored in history and cancels post2 without Ctrl.
+        # Real NVDA cancels first and then queues the label with NOW priority.
         mgr.clear_pending_chord()
         mgr.on_speech_canceled()
-        self._speak_via_nvda_hooks(mgr, ["Menu"])
+        self._speak_via_nvda_hooks(mgr, ["Menu"], is_interrupting=True)
 
-        # Pressing NVDA+Alt+Z must step back to post1 (never re-read/jump inside post2)
+        # First NVDA+Alt+Z must continue post2 from where it stopped, like a Ctrl pause.
         mgr.mark_chord_modifier_starting()
         mgr.on_speech_canceled()
         mgr.mark_nav_gesture_starting()
+        mgr.on_speech_canceled()
         res = mgr.prepare_resume_previous()
         self.assertIsNotNone(res)
-        self.assertEqual(res[0].plain_text, post1)
+        self.assertEqual(res[0].plain_text, post2)
+        self.assertEqual(mgr.cursor, 1)
+        self.assertGreater(res[0].char_offset, 0)
+        resumed = "".join(x for x in res[1] if isinstance(x, str))
+        self.assertTrue(post2.endswith(resumed))
+        self.assertLess(len(resumed), len(post2))
+
+        # Once resumed and interrupted again, the next press steps back to post1.
+        mgr.begin_resuming(res[0])
+        self._speak_via_nvda_hooks(mgr, res[1])
+        mgr.end_resuming()
+        clock.advance(1.5)
+        mgr.mark_chord_modifier_starting()
+        mgr.on_speech_canceled()
+        mgr.mark_nav_gesture_starting()
+        mgr.on_speech_canceled()
+        res_back = mgr.prepare_resume_previous()
+        self.assertIsNotNone(res_back)
+        self.assertEqual(res_back[0].plain_text, post1)
+        self.assertEqual(mgr.cursor, 0)
+
+    def test_short_now_priority_speech_without_cancel_hook_resumes_interrupted_text(self):
+        clock = FakeClock()
+        mgr = self._make_manager(clock)
+        post1 = "منشور أول طويل سابق في السجل قبل المنشور الذي سنقاطعه بنص قصير جداً."
+        post2 = "منشور ثانٍ طويل سيُقاطَع بإشعار قصير بأولوية فورية دون حدث إلغاء منفصل."
+
+        self._speak_via_nvda_hooks(mgr, [post1])
+        clock.advance(2.0)
+        mgr.clear_pending_chord()
+        mgr.on_speech_canceled()
+        self._speak_via_nvda_hooks(mgr, [post2])
+        clock.advance(1.6)
+
+        # Short NOW-priority text queued while post2 is still the active entry.
+        self._speak_via_nvda_hooks(mgr, ["تم النسخ"], is_interrupting=True)
+        clock.advance(0.5)
+        mgr.on_synth_done_speaking()
+
+        res = mgr.prepare_resume_previous()
+        self.assertIsNotNone(res)
+        self.assertEqual(res[0].plain_text, post2)
+        self.assertEqual(mgr.cursor, 1)
+        self.assertGreater(res[0].char_offset, 0)
+
+    def test_short_non_interrupting_speech_does_not_mark_active_entry_as_paused(self):
+        clock = FakeClock()
+        mgr = self._make_manager(clock)
+        post1 = "منشور أول طويل سيستمر في القراءة بينما يُضاف نص قصير إلى قائمة الانتظار."
+
+        self._speak_via_nvda_hooks(mgr, [post1])
+        clock.advance(1.2)
+
+        # A short item appended (not NOW) while post1 is still speaking must not
+        # pretend post1 was paused; tracking of the long text simply continues.
+        self._speak_via_nvda_hooks(mgr, ["حسناً"], is_interrupting=False)
+        clock.advance(0.6)
+
+        entry = mgr.history[0]
+        self.assertFalse(entry.paused_by_ctrl)
+        self.assertFalse(entry.awaiting_resume)
 
     def test_synth_switch_triggers_fresh_recalibration_per_engine(self):
         clock = FakeClock()
